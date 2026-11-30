@@ -3,11 +3,24 @@
 from __future__ import annotations
 
 import argparse
+import os
+import secrets
 import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from cfdi_kit import __version__
+from cfdi_kit.anonymize import (
+    INVALID,
+    KEY_VARIABLE,
+    MIN_KEY_BYTES,
+    AnonymizeKeyError,
+    Anonymizer,
+    AnonymizeResult,
+    OutputError,
+    anonymize_paths,
+    load_key,
+)
 from cfdi_kit.export import to_csv, to_excel
 from cfdi_kit.loader import LoadResult, load
 from cfdi_kit.report import build_report
@@ -75,6 +88,15 @@ def _parser() -> argparse.ArgumentParser:
     risk.add_argument("--list", type=Path, required=True, metavar="CSV", help=RISK_LIST_HELP)
     risk.add_argument("--rfc", help="your RFC: only invoices you received are checked")
     risk.set_defaults(handler=_risk)
+
+    anonymize = commands.add_parser(
+        "anonymize", help="pseudonymize invoices so a failing set can be shared"
+    )
+    anonymize.add_argument("paths", nargs="+", type=Path, help="XML files, folders or ZIP archives")
+    anonymize.add_argument(
+        "-o", "--output", type=Path, required=True, help="new or empty folder for the copies"
+    )
+    anonymize.set_defaults(handler=_anonymize)
     return parser
 
 
@@ -226,6 +248,52 @@ def _report(args: argparse.Namespace) -> int:
     )
     print(f"wrote {output}", file=sys.stderr)
     return EXIT_OK
+
+
+def _anonymize(args: argparse.Namespace) -> int:
+    key = load_key(os.environ)
+    try:
+        anonymizer = Anonymizer(key or secrets.token_bytes(MIN_KEY_BYTES))
+        result = anonymize_paths(args.paths, args.output, anonymizer)
+    except AnonymizeKeyError as error:
+        print(f"{KEY_VARIABLE} is too short: {error}", file=sys.stderr)
+        return EXIT_FAILURE
+    except OutputError as error:
+        print(f"cannot anonymize: {error}", file=sys.stderr)
+        return EXIT_FAILURE
+    except OSError as error:
+        print(f"cannot write the output folder ({error.strerror})", file=sys.stderr)
+        return EXIT_FAILURE
+    print(render_anonymize(result, keyed=key is not None), file=sys.stderr)
+    return EXIT_OK if result.written else EXIT_FAILURE
+
+
+def render_anonymize(result: AnonymizeResult, *, keyed: bool) -> str:
+    """What happened, by counts only: no file name or value from the input is printed."""
+    key = (
+        f"with the key in {KEY_VARIABLE}: the same key gives the same pseudonyms"
+        if keyed
+        else "with a random key that was not saved: the next run gives different pseudonyms"
+    )
+    lines = [f"anonymized {result.written} CFDI(s) {key}"]
+    if result.broken:
+        lines.append(
+            f"{result.broken} of them fail to parse; rejected values became {INVALID} "
+            "so the failure still reproduces"
+        )
+    if result.skipped:
+        lines.append(f"skipped {result.skipped} input(s) that are not CFDI XML or cannot be read")
+    if result.diverged:
+        lines.append(
+            f"warning: {result.diverged} copy(ies) parse differently from their original; "
+            "please report it"
+        )
+    lines.append("seals and certificates were replaced: no copy has a valid digital seal")
+    lines.append(
+        "amounts, dates and catalog codes are kept and can still identify a business: "
+        "this is pseudonymization, not anonymity; review the copies before sharing them"
+    )
+    return "\n".join(lines)
 
 
 if __name__ == "__main__":
