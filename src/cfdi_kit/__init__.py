@@ -2,6 +2,7 @@
 
 from importlib.metadata import version
 
+from cfdi_kit.anonymize import Anonymizer, AnonymizeResult, anonymize_paths
 from cfdi_kit.export import concepts_frame, invoices_frame, payments_frame, to_csv, to_excel
 from cfdi_kit.loader import LoadResult, load
 from cfdi_kit.models import Cfdi, InvoiceType
@@ -13,6 +14,8 @@ from cfdi_kit.validate import Issue, Severity, validate
 __version__ = version("cfdi-kit")
 
 __all__ = [
+    "AnonymizeResult",
+    "Anonymizer",
     "Basis",
     "Cfdi",
     "CfdiParseError",
@@ -26,6 +29,7 @@ __all__ = [
     "Snapshot",
     "Summary",
     "__version__",
+    "anonymize_paths",
     "concepts_frame",
     "find_matches",
     "invoices_frame",

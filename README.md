@@ -126,9 +126,36 @@ Presunto             MAG041126GT8   2026-02-17  D1711CBD-2106-119E-C40D-31B5397A
 
 A match is a coincidence with a public list, not an accusation. The list changes, taxpayers can be cleared, and the tool does not replace an accountant.
 
+### `anonymize`: share failing invoices without sharing who you are
+
+When an invoice breaks `cfdi-kit`, the most useful bug report includes the XML, but the XML names you, your clients and your suppliers. `anonymize` writes a copy of the set that still fails (or passes) the same way:
+
+```bash
+cfdi-kit anonymize PATHS -o DIR
+```
+
+```text
+$ cfdi-kit anonymize examples/demo tests/fixtures/invalid -o shared
+anonymized 64 CFDI(s) with a random key that was not saved: the next run gives different pseudonyms
+1 of them fail to parse; rejected values became ANONYMIZED-INVALID so the failure still reproduces
+skipped 2 input(s) that are not CFDI XML or cannot be read
+seals and certificates were replaced: no copy has a valid digital seal
+amounts, dates and catalog codes are kept and can still identify a business: this is pseudonymization, not anonymity; review the copies before sharing them
+```
+
+- **Allow-list, not deny-list.** Each copy is rebuilt from a fixed list of CFDI 3.3 / 4.0, Timbre Fiscal Digital, Pagos 1.0 / 2.0 and Nómina 1.2 elements and attributes. Everything else is dropped: Addenda, other complements, comments, text, unknown namespaces and attributes, the certificate, and the employer and employee nodes of a payroll.
+- **Kept after a format check:** amounts, dates and catalog codes (`FormaPago`, `UsoCFDI`, `ClaveProdServ`, ...). A value with the wrong format, such as free text in a catalog field, becomes `ANONYMIZED-INVALID`. An invoice the parser rejects is still rewritten, so the copy fails with the same error without carrying the original value. Files that are not XML or not a CFDI are skipped.
+- **Pseudonymized:** RFCs (same length and a valid format; `XAXX010101000` and `XEXX010101000` are kept), names, UUIDs, series, folios, descriptions, units, identification numbers, postal codes, bank accounts and operation numbers. The same value gets the same pseudonym across the whole set, so payment complements and related CFDIs still point to their invoices, and `summary` and `validate` give the same results on the copies.
+- **Seals:** `Sello`, `SelloCFD` and `SelloSAT` become `ANONYMIZED-SEAL-NOT-VALID` and certificate numbers become zeros. No copy has a valid digital seal, and each file says so in a comment at the top.
+- **Key:** pseudonyms are HMAC-SHA256 with a secret key. Set `CFDI_KIT_ANONYMIZE_KEY` (32 bytes or more, see `.env.example`) to get the same pseudonyms on every run; without it, each run uses a random key that is never saved, so two runs cannot be linked. The key is never accepted on the command line and never printed. Keep it private: anyone who has it can check a guess, such as a known RFC, against the copies.
+- **Nothing else from the originals:** copies are named `cfdi-00001.xml`, `cfdi-00002.xml`, ...; messages give counts only. The output folder must be new or empty and outside every input folder, and inputs are never modified.
+
+This is pseudonymization, not guaranteed anonymity. Amounts, dates and catalog codes are kept, and a total or a date can be enough to recognize a business. Open the copies and review them before you share them.
+
 ## Python API
 
 ```python
+import os
 from pathlib import Path
 
 import cfdi_kit
@@ -149,6 +176,10 @@ issues = cfdi_kit.validate(result.cfdis)
 
 snapshot = cfdi_kit.load_snapshot(Path("Listado_completo_69-B.csv"))  # your own download
 matches = cfdi_kit.find_matches(result.cfdis, snapshot, rfc="CACX7605101P8")
+
+key = os.environ["CFDI_KIT_ANONYMIZE_KEY"].encode()  # 32 bytes or more
+anonymizer = cfdi_kit.Anonymizer(key)
+cfdi_kit.anonymize_paths(["examples/demo"], Path("shared"), anonymizer)
 ```
 
 Also available: `parse_file`, `parse_bytes`, `concepts_frame`, `payments_frame`, `to_csv` and `to_excel`. The package ships type hints (`py.typed`).
@@ -168,7 +199,7 @@ uv run ruff check . && uv run ruff format --check . && uv run mypy .
 uv run python examples/generate_demo.py examples/demo   # regenerate the demo invoices
 ```
 
-The test fixtures and demo invoices are synthetic and use the SAT's public test RFCs. See [CONTRIBUTING.md](https://github.com/DiegoTepichin/cfdi-kit/blob/main/CONTRIBUTING.md). A CFDI that fails to parse is the most useful bug report you can send: anonymize it and open an issue.
+The test fixtures and demo invoices are synthetic and use the SAT's public test RFCs. See [CONTRIBUTING.md](https://github.com/DiegoTepichin/cfdi-kit/blob/main/CONTRIBUTING.md). A CFDI that fails to parse is the most useful bug report you can send: run `cfdi-kit anonymize` on it and open an issue with the copy.
 
 ## License
 

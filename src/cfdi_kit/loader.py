@@ -49,7 +49,7 @@ def load(paths: Iterable[str | Path], *, deduplicate: bool = True) -> LoadResult
     errors: list[LoadError] = []
     duplicates: list[str] = []
     seen: set[str] = set()
-    for source, data in _documents(paths, errors):
+    for source, data in read_documents(paths, errors):
         try:
             cfdi = parse_bytes(data, source=source)
         except CfdiParseError as exc:
@@ -64,7 +64,10 @@ def load(paths: Iterable[str | Path], *, deduplicate: bool = True) -> LoadResult
     return LoadResult(tuple(cfdis), tuple(errors), tuple(duplicates))
 
 
-def _documents(paths: Iterable[str | Path], errors: list[LoadError]) -> Iterator[tuple[str, bytes]]:
+def read_documents(
+    paths: Iterable[str | Path], errors: list[LoadError]
+) -> Iterator[tuple[str, bytes]]:
+    """Yield `(source, bytes)` for every `.xml` file and ZIP member; problems go to `errors`."""
     for raw in paths:
         path = Path(raw)
         if path.is_dir():
