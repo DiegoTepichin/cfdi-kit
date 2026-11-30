@@ -28,7 +28,8 @@ xml / zip ──► loader ──► parser ──► Cfdi (frozen dataclasses, 
 | `export` | Flat tables: one row per invoice, per line item and per payment; CSV and multi-sheet Excel. |
 | `summary` | Monthly income, expenses, VAT charged, VAT creditable, withholdings and net VAT for one RFC, on accrual or cash basis. |
 | `report` | One HTML file with no external assets. |
-| `cli` | `cfdi-kit parse`, `summary`, `validate`, `report`. |
+| `anonymize` | Pseudonymized copies of a set of CFDIs, rebuilt from an allow-list, for bug reports. |
+| `cli` | `cfdi-kit parse`, `summary`, `validate`, `report`, `risk`, `anonymize`. |
 
 ## Decisions
 
@@ -56,6 +57,19 @@ Stamping, issuing or cancelling invoices; downloading from the SAT portal; check
 ## After 1.0: supplier risk
 
 `cfdi-kit risk` cross-checks invoice issuers against a copy of the SAT article 69-B list that the user downloads. It widens the v1.0 scope without breaking its rule that nothing leaves the machine: the library never fetches the list. It reports coincidences with a public list, never accusations. Showing the list's history per RFC, or refreshing it automatically, stay as GitHub issues.
+
+## After 1.1: six features
+
+Each feature is one branch and one PR with its tests and docs. They widen the v1.0 scope under the same rule: nothing leaves the machine. Anything heavier than the core (`pandas`, `openpyxl`) goes into an optional extra.
+
+| # | Feature | Main commit | What it does | Hard part | Done when |
+|---|---|---|---|---|---|
+| 1 | Anonymize | `feat(anonymize): share a broken invoice set without sharing who you are` | `cfdi-kit anonymize` writes keyed, consistent pseudonyms for RFCs, names, UUIDs, addresses and free text, keeping amounts and payment links. The output is rebuilt from an allow-list: anything unknown is dropped. | Leaks hide in complements, addenda and relations. Seals stop being valid and the output must say so. Amounts can still identify, so anonymity is not promised. | No original identifier appears in the output; parsing and reconciliation match on synthetic data. |
+| 2 | Reconcile | `feat(reconcile): audit the PPD payment chain` | A graph of PPD invoices and payment complements: missing complements, installment gaps, balances that do not add up, overpayments and cancellations by relation visible in the XML. | Pagos 1.0 and 2.0, rounding across currencies, and incomplete data that must not turn into accusations. | One synthetic case per finding; incomplete input is labeled as such. |
+| 3 | Parallel loader | `perf(loader): parse 100k invoices with parallel workers and bounded memory` | A reproducible data generator and benchmark first; then multi-process, chunked reading with a stable order. Streaming only where the API allows it. | Serialization cost can cancel the gain; de-duplication and error order must stay deterministic. | Same output as the serial loader; time and peak memory published with hardware and script. |
+| 4 | Seal | `feat(seal): verify the issuer's digital seal offline` | Optional extra: build the original string with the SAT XSLT for CFDI 4.0 and verify `Sello` against the embedded certificate. No new core dependencies. | Exact canonicalization and using the XSLT offline. It proves integrity against that certificate only, not validity before the SAT, the chain of trust or cancellation status. | With test keys, a valid invoice passes and changing one byte fails. |
+| 5 | Parquet / SQL | `feat(export): query your invoices with SQL through Parquet` | Optional extra: typed Parquet export with exact decimal money, documented tables and tested DuckDB queries. | Keeping `Decimal` precision and nulls; today DataFrames carry floats at export. | Totals queried from Parquet match the `Decimal` model to the cent. |
+| 6 | MCP | `feat(mcp): let an agent audit invoices through aggregate-only local tools` | A local stdio MCP server with summary, validation and reconciliation tools that hide identifiers by default. | Whatever a tool returns reaches the model the client uses, so a cloud model receives it. Invoice text is untrusted input. | Redaction and injection tests over the real stdio transport; the privacy boundary is documented. |
 
 ## Milestones (one branch and PR each)
 
