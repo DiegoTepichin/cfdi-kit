@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- `cfdi-kit anonymize PATHS -o DIR` writes pseudonymized copies of a set of invoices so a failing set can be shared in a bug report. Copies are rebuilt from an allow-list of CFDI 3.3 / 4.0, Timbre Fiscal Digital, Pagos 1.0 / 2.0 and Nómina 1.2 nodes; Addenda, unknown complements, comments and unknown attributes are dropped. RFCs, names, UUIDs, series, folios, free text, identifiers, postal codes and accounts get HMAC-SHA256 pseudonyms that keep their shape and the links between invoices. Amounts, dates and catalog codes are kept after a format check; a malformed value becomes `ANONYMIZED-INVALID`, so a parse failure still reproduces. Seals and certificates are replaced, and the copies say they are not valid. It is pseudonymization, not guaranteed anonymity.
+- `CFDI_KIT_ANONYMIZE_KEY` (optional, 32 bytes or more) makes pseudonyms repeatable between runs; without it, each run uses a random key that is not saved. Documented in `.env.example`.
+- Library API: `Anonymizer`, `anonymize_paths` and `AnonymizeResult`.
+
 ## [1.1.0] - 2026-11-27
 
 ### Added
@@ -37,5 +45,6 @@ First public release.
 - `cfdi-kit` CLI with `parse`, `summary`, `validate` and `report`.
 - Synthetic demo generator and a year of demo invoices.
 
+[Unreleased]: https://github.com/DiegoTepichin/cfdi-kit/compare/v1.1.0...HEAD
 [1.1.0]: https://github.com/DiegoTepichin/cfdi-kit/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/DiegoTepichin/cfdi-kit/releases/tag/v1.0.0

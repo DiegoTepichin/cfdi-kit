@@ -126,9 +126,36 @@ Presunto             MAG041126GT8   2026-02-17  D1711CBD-2106-119E-C40D-31B5397A
 
 Una coincidencia es una coincidencia con una lista pública, no una acusación. La lista cambia, los contribuyentes pueden desvirtuar y la herramienta no sustituye a un contador.
 
+### `anonymize`: comparte facturas que fallan sin revelar quién eres
+
+Cuando una factura rompe `cfdi-kit`, el reporte de bug más útil incluye el XML, pero el XML te identifica a ti, a tus clientes y a tus proveedores. `anonymize` escribe una copia del conjunto que sigue fallando (o funcionando) igual:
+
+```bash
+cfdi-kit anonymize RUTAS -o CARPETA
+```
+
+```text
+$ cfdi-kit anonymize examples/demo tests/fixtures/invalid -o shared
+anonymized 64 CFDI(s) with a random key that was not saved: the next run gives different pseudonyms
+1 of them fail to parse; rejected values became ANONYMIZED-INVALID so the failure still reproduces
+skipped 2 input(s) that are not CFDI XML or cannot be read
+seals and certificates were replaced: no copy has a valid digital seal
+amounts, dates and catalog codes are kept and can still identify a business: this is pseudonymization, not anonymity; review the copies before sharing them
+```
+
+- **Lista de permitidos, no de prohibidos.** Cada copia se reconstruye a partir de una lista fija de elementos y atributos de CFDI 3.3 / 4.0, Timbre Fiscal Digital, Pagos 1.0 / 2.0 y Nómina 1.2. Todo lo demás se elimina: Addenda, otros complementos, comentarios, texto, namespaces y atributos desconocidos, el certificado y los nodos de emisor y receptor de la nómina.
+- **Se conservan tras revisar su formato:** montos, fechas y códigos de catálogo (`FormaPago`, `UsoCFDI`, `ClaveProdServ`, ...). Un valor con formato incorrecto, como texto libre en un campo de catálogo, se vuelve `ANONYMIZED-INVALID`. Una factura que el parser rechaza también se reescribe, así que la copia falla con el mismo error sin llevar el valor original. Lo que no es XML o no es un CFDI se omite.
+- **Se seudonimizan:** RFC (misma longitud y formato válido; `XAXX010101000` y `XEXX010101000` se conservan), nombres, UUID, series, folios, descripciones, unidades, números de identificación, códigos postales, cuentas bancarias y números de operación. El mismo valor recibe el mismo seudónimo en todo el conjunto, así que los complementos de pago y los CFDI relacionados siguen apuntando a sus facturas, y `summary` y `validate` dan los mismos resultados sobre las copias.
+- **Sellos:** `Sello`, `SelloCFD` y `SelloSAT` se vuelven `ANONYMIZED-SEAL-NOT-VALID` y los números de certificado se vuelven ceros. Ninguna copia tiene un sello digital válido, y cada archivo lo dice en un comentario al inicio.
+- **Clave:** los seudónimos son HMAC-SHA256 con una clave secreta. Define `CFDI_KIT_ANONYMIZE_KEY` (32 bytes o más, ver `.env.example`) para obtener los mismos seudónimos en cada corrida; sin ella, cada corrida usa una clave aleatoria que nunca se guarda, así que dos corridas no se pueden enlazar. La clave nunca se acepta como argumento ni se imprime. Guárdala en privado: quien la tenga puede comprobar una suposición, como un RFC conocido, contra las copias.
+- **Nada más de los originales:** las copias se llaman `cfdi-00001.xml`, `cfdi-00002.xml`, ...; los mensajes solo dan conteos. La carpeta de salida debe ser nueva o estar vacía y fuera de toda carpeta de entrada, y las entradas nunca se modifican.
+
+Esto es seudonimización, no anonimato garantizado. Los montos, fechas y códigos de catálogo se conservan, y un total o una fecha pueden bastar para reconocer a un negocio. Abre las copias y revísalas antes de compartirlas.
+
 ## API de Python
 
 ```python
+import os
 from pathlib import Path
 
 import cfdi_kit
@@ -149,6 +176,10 @@ issues = cfdi_kit.validate(result.cfdis)
 
 snapshot = cfdi_kit.load_snapshot(Path("Listado_completo_69-B.csv"))  # tu propia descarga
 matches = cfdi_kit.find_matches(result.cfdis, snapshot, rfc="CACX7605101P8")
+
+key = os.environ["CFDI_KIT_ANONYMIZE_KEY"].encode()  # 32 bytes o más
+anonymizer = cfdi_kit.Anonymizer(key)
+cfdi_kit.anonymize_paths(["examples/demo"], Path("shared"), anonymizer)
 ```
 
 También: `parse_file`, `parse_bytes`, `concepts_frame`, `payments_frame`, `to_csv` y `to_excel`. El paquete incluye anotaciones de tipos (`py.typed`).
@@ -168,7 +199,7 @@ uv run ruff check . && uv run ruff format --check . && uv run mypy .
 uv run python examples/generate_demo.py examples/demo   # regenera las facturas de ejemplo
 ```
 
-Los fixtures de prueba y las facturas de ejemplo son sintéticos y usan los RFC de prueba públicos del SAT. Ver [CONTRIBUTING.md](CONTRIBUTING.md). Un CFDI que no se puede leer es el reporte de bug más útil: anonimízalo y abre un issue.
+Los fixtures de prueba y las facturas de ejemplo son sintéticos y usan los RFC de prueba públicos del SAT. Ver [CONTRIBUTING.md](CONTRIBUTING.md). Un CFDI que no se puede leer es el reporte de bug más útil: pásalo por `cfdi-kit anonymize` y abre un issue con la copia.
 
 ## Licencia
 
